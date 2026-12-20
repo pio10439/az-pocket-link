@@ -1,0 +1,96 @@
+trigger:
+  branches:
+    include:
+      - main
+pr:
+  branches:
+    include:
+      - main
+pool:
+  vmImage: "ubuntu-24.04"
+
+resources:
+  containers:
+    - container: postgres
+      image: postgres:17-alpine
+      env:
+        POSTGRES_DB: db
+        POSTGRES_USER: user
+        POSTGRES_PASSWORD: password
+      ports:
+        - 5432:5432
+stages:
+  - stage: Tests
+    jobs:
+      - job: integrationTests
+        services:
+          postgres: postgres
+        steps:
+          - task: NodeTool@0
+            displayName: "Install Node.js"
+            inputs:
+              versionSpec: "22.x"
+
+          - task: Cache@2
+            displayName: "Cache npm"
+            inputs:
+              key: 'npm | "$(Agent.OS)" | package-lock.json'
+              restoreKeys: |
+                npm | "$(Agent.OS)"
+              path: $(Pipeline.Workspace)/.npm
+
+          - script: npm ci --cache $(Pipeline.Workspace)/.npm
+            displayName: "npm ci"
+
+          - script: |
+              node --test \
+              --test-reporter=spec \
+              --test-reporter-destination stdout \
+              --test-reporter=junit \
+              --test-reporter-destination=test-results.xml
+            env:
+              DATABASE_URL: postgres://user:password@localhost:5432/db
+            displayName: "Run tests"
+
+          - task: PublishTestResults@2
+            condition: succeededOrFailed()
+            inputs:
+              testRunner: JUnit
+              testResultsFiles: "**/test-results.xml"
+
+  - stage: Build
+    displayName: "Build stage"
+    dependsOn: Tests
+    condition: succeeded()
+    jobs:
+      - job: Build
+        displayName: "Build job"
+        pool:
+          vmImage: "ubuntu-24.04"
+        steps:
+          - checkout: self
+          - script: |
+              docker buildx build \
+              --platform linux/amd64 \
+              --build-arg APP_VERSION=$(Build.BuildId) \
+              --build-arg GIT_SHA=$(Build.SourceVersion) \
+              -t linkshort:$(Build.BuildId) \
+              --load .
+
+          - script: |
+              docker run --rm \
+              -v /var/run/docker.sock:/var/run/docker.sock \
+              -v '$(System.DefaultWorkingDirectory):/work' \
+              aquasec/trivy:latest \
+              image \
+              --severity HIGH,CRITICAL \
+              --ignore-unfixed \
+              --exit-code 1 \
+              --format json --output work/trivy-report.json \
+              linkshort:$(Build.BuildId)
+
+          - task: PublishPipelineArtifact@1
+            condition: succeededOrFailed()
+            inputs:
+              targetPath: "$(System.DefaultWorkingDirectory)/work/trivy-report.json"
+              artifactName: "trivy-report"
