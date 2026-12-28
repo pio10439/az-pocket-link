@@ -9,12 +9,12 @@ WORKDIR /src
 COPY --chown=node:node --from=deps /src/node_modules ./node_modules
 COPY --chown=node:node ./src ./src
 COPY --chown=node:node migrations ./migrations
-COPY --chown=node:node package.json ./ 
 ARG APP_VERSION=dev
 ARG GIT_SHA=unknown
 ENV APP_VERSION=${APP_VERSION}
 ENV GIT_SHA=${GIT_SHA}
 ENV NODE_ENV=production
+RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/yarn
 USER node
 EXPOSE 3000
 CMD [ "node", "src/server.js" ]
