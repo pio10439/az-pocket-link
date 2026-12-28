@@ -78,7 +78,7 @@ stages:
           - checkout: self
           - script: |
               docker buildx build \
-              --pull
+              --pull \
               --platform linux/amd64 \
               --build-arg APP_VERSION=$(Build.BuildId) \
               --build-arg GIT_SHA=$(Build.SourceVersion) \
