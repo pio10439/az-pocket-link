@@ -13,6 +13,12 @@ resources:
   containers:
     - container: postgres
       image: postgres:17-alpine
+      options: >-
+        --health-cmd="pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"
+        --health-interval=2s
+        --health-timeout=3s
+        --health-retries=5
+        --health-start-period=10s
       env:
         POSTGRES_DB: db
         POSTGRES_USER: user
@@ -22,7 +28,8 @@ resources:
 stages:
   - stage: Tests
     jobs:
-      - job: integrationTests
+      - job: Integrationtests
+        displayName: "Integration Test"
         services:
           postgres: postgres
         steps:
@@ -64,7 +71,7 @@ stages:
     condition: succeeded()
     jobs:
       - job: Build
-        displayName: "Build job"
+        displayName: "Build Job"
         pool:
           vmImage: "ubuntu-24.04"
         steps:
@@ -77,20 +84,21 @@ stages:
               -t linkshort:$(Build.BuildId) \
               --load .
 
+          - script: docker save -o "$(System.DefaultWorkingDirectory)/trivy-image.tar" linkshort:$(Build.BuildId)
+
           - script: |
               docker run --rm \
-              -v /var/run/docker.sock:/var/run/docker.sock \
-              -v '$(System.DefaultWorkingDirectory):/work' \
-              aquasec/trivy:latest \
+              -v '$(System.DefaultWorkingDirectory):/scan' \
+              aquasec/trivy:0.77.0@sha256:2549d88efbca87517ad102cbd43e741624b5ecd04cb86fa17798774f5a80844c \
               image \
               --severity HIGH,CRITICAL \
               --ignore-unfixed \
               --exit-code 1 \
-              --format json --output work/trivy-report.json \
-              linkshort:$(Build.BuildId)
+              --format json --output /scan/trivy-report.json \
+              --input /scan/trivy-image.tar
 
           - task: PublishPipelineArtifact@1
             condition: succeededOrFailed()
             inputs:
-              targetPath: "$(System.DefaultWorkingDirectory)/work/trivy-report.json"
+              targetPath: "$(System.DefaultWorkingDirectory)/trivy-report.json"
               artifactName: "trivy-report"
