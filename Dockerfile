@@ -1,10 +1,11 @@
-FROM node:22-alpine AS deps
+FROM node:22-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400 AS deps
 WORKDIR /src
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev
 
-FROM node:22-alpine AS runner
+FROM node:22-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400 AS runner
 LABEL org.opencontainers.image.source="https://github.com/pio10439/az-pocket-link"
+RUN apk update && apk upgrade --no-cache busybox busybox-binsh ssl_client
 WORKDIR /src
 COPY --chown=node:node --from=deps /src/node_modules ./node_modules
 COPY --chown=node:node ./src ./src
