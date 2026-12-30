@@ -22,6 +22,7 @@ RUN rm -rf \
   /usr/local/bin/yarn \
   /usr/local/bin/corepack \
   /opt/yarn-v1.22.22
+COPY --chown=node:node package.json /src/package.json
 USER node
 EXPOSE 3000
 CMD [ "node", "src/server.js" ]

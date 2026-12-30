@@ -41,9 +41,9 @@ stages:
           - task: Cache@2
             displayName: "Cache npm"
             inputs:
-              key: npm | $(Agent.OS) | package-lock.json
+              key: 'npm | "$(Agent.OS)" | package-lock.json'
               restoreKeys: |
-                npm | $(Agent.OS)
+                npm | "$(Agent.OS)"
               path: $(Pipeline.Workspace)/.npm
 
           - script: npm ci --cache $(Pipeline.Workspace)/.npm
@@ -90,9 +90,9 @@ stages:
           - task: Cache@2
             displayName: Cache trivy
             inputs:
-              key: trivy-db | 0.77.0 | $(Agent.OS)
+              key: 'trivy-db | "$(Agent.OS)" | $(Build.SourceBranchName) | $(Date:yyyyMMdd)'
               restoreKeys: |
-                trivy-db | $(Agent.OS)
+                trivy-db | "$(Agent.OS)"
               path: $(Pipeline.Workspace)/.trivy-cache
 
           - script: |
@@ -103,8 +103,10 @@ stages:
               aquasec/trivy:0.77.0@sha256:2549d88efbca87517ad102cbd43e741624b5ecd04cb86fa17798774f5a80844c \
               image \
               --format json \
+              --severity HIGH,CRITICAL \
+              --ignore-unfixed \
               --output /scan/trivy-report.json \
-              --input /scan/trivy-image.tar
+              --input /scan/trivy-image.tar \
 
           - script: |
               docker run --rm \
@@ -113,11 +115,12 @@ stages:
               convert \
               --format table \
               --severity HIGH,CRITICAL \
-              --ignore-unfixed \
-              --exit-code 1 \
               /scan/trivy-report.json
             displayName: Trivy report
             condition: succeededOrFailed()
+
+          - script: python3 "$(System.DefaultWorkingDirectory)/scripts/trivy-gate.py" "$(System.DefaultWorkingDirectory)/trivy-report.json"
+            displayName: Trivy gate
 
           - script: |
               rm -f "$(System.DefaultWorkingDirectory)/trivy-image.tar"
