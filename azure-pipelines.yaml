@@ -41,9 +41,9 @@ stages:
           - task: Cache@2
             displayName: "Cache npm"
             inputs:
-              key: 'npm | "$(Agent.OS)" | package-lock.json'
+              key: npm | $(Agent.OS) | package-lock.json
               restoreKeys: |
-                npm | "$(Agent.OS)"
+                npm | $(Agent.OS)
               path: $(Pipeline.Workspace)/.npm
 
           - script: npm ci --cache $(Pipeline.Workspace)/.npm
@@ -63,7 +63,7 @@ stages:
             condition: succeededOrFailed()
             inputs:
               testRunner: JUnit
-              testResultsFiles: "**/test-results.xml"
+              testResultsFiles: "test-results.xml"
 
   - stage: Build
     displayName: "Build stage"
@@ -87,16 +87,42 @@ stages:
 
           - script: docker save -o "$(System.DefaultWorkingDirectory)/trivy-image.tar" linkshort:$(Build.BuildId)
 
+          - task: Cache@2
+            displayName: Cache trivy
+            inputs:
+              key: trivy-db | 0.77.0 | $(Agent.OS)
+              restoreKeys: |
+                trivy-db | $(Agent.OS)
+              path: $(Pipeline.Workspace)/.trivy-cache
+
           - script: |
+              mkdir -p $(Pipeline.Workspace)/.trivy-cache
               docker run --rm \
-              -v '$(System.DefaultWorkingDirectory):/scan' \
+              -v "$(System.DefaultWorkingDirectory):/scan" \
+              -v "$(Pipeline.Workspace)/.trivy-cache:/root/.cache" \
               aquasec/trivy:0.77.0@sha256:2549d88efbca87517ad102cbd43e741624b5ecd04cb86fa17798774f5a80844c \
               image \
+              --format json \
+              --output /scan/trivy-report.json \
+              --input /scan/trivy-image.tar
+
+          - script: |
+              docker run --rm \
+              -v "$(System.DefaultWorkingDirectory):/scan" \
+              aquasec/trivy:0.77.0@sha256:2549d88efbca87517ad102cbd43e741624b5ecd04cb86fa17798774f5a80844c \
+              convert \
+              --format table \
               --severity HIGH,CRITICAL \
               --ignore-unfixed \
               --exit-code 1 \
-              --format json --output /scan/trivy-report.json \
-              --input /scan/trivy-image.tar
+              /scan/trivy-report.json
+            displayName: Trivy report
+            condition: succeededOrFailed()
+
+          - script: |
+              rm -f "$(System.DefaultWorkingDirectory)/trivy-image.tar"
+            displayName: Cleanup trivy-image.tar
+            condition: always()
 
           - task: PublishPipelineArtifact@1
             condition: succeededOrFailed()
