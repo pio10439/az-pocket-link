@@ -90,7 +90,7 @@ stages:
           - task: Cache@2
             displayName: Cache trivy
             inputs:
-              key: 'trivy-db | "$(Agent.OS)" | $(Build.SourceBranchName) | $(Date:yyyyMMdd)'
+              key: 'trivy-db | "$(Agent.OS)" | $(Build.SourceBranchName) | $[format(''{0:yyyyMMdd}'', pipeline.startTime)]'
               restoreKeys: |
                 trivy-db | "$(Agent.OS)"
               path: $(Pipeline.Workspace)/.trivy-cache
