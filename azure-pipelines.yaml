@@ -90,9 +90,9 @@ stages:
           - task: Cache@2
             displayName: Cache trivy
             inputs:
-              key: 'trivy-db | "$(Agent.OS)" | $(Build.SourceBranchName)'
+              key: 'trivy-db-v2 | "$(Agent.OS)" | $(Build.SourceBranchName)'
               restoreKeys: |
-                trivy-db | "$(Agent.OS)"
+                trivy-db-v2 | "$(Agent.OS)"
               path: $(Pipeline.Workspace)/.trivy-cache
 
           - script: |
