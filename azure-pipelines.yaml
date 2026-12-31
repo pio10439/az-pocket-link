@@ -25,6 +25,10 @@ resources:
         POSTGRES_PASSWORD: password
       ports:
         - 5432:5432
+
+variables:
+  trivyCacheDate: $[format('{0:yyyyMMdd}', pipeline.startTime)]
+
 stages:
   - stage: Tests
     jobs:
@@ -72,8 +76,6 @@ stages:
     jobs:
       - job: Build
         displayName: "Build Job"
-        pool:
-          vmImage: "ubuntu-24.04"
         steps:
           - checkout: self
           - script: |
@@ -89,12 +91,11 @@ stages:
 
           - script: |
               mkdir -p "$(Pipeline.Workspace)/.trivy-cache"
-              sudo chown -R "$(id -u):$(id -g)" "$(Pipeline.Workspace)/.trivy-cache"
             displayName: Prepare Trivy cache permissions
 
           - task: Cache@2
             inputs:
-              key: 'trivy-db | "$(Agent.OS)" | $(Build.SourceBranchName)'
+              key: 'trivy-db | "$(Agent.OS)" | $(trivyCacheDate)'
               restoreKeys: |
                 trivy-db | "$(Agent.OS)"
               path: $(Pipeline.Workspace)/.trivy-cache
@@ -112,7 +113,7 @@ stages:
               --severity HIGH,CRITICAL \
               --ignore-unfixed \
               --output /scan/trivy-report.json \
-              --input /scan/trivy-image.tar \
+              --input /scan/trivy-image.tar
             displayName: Trivy image scan
 
           - script: |
@@ -124,7 +125,7 @@ stages:
               --severity HIGH,CRITICAL \
               /scan/trivy-report.json
             displayName: Trivy report
-            condition: succeededOrFailed()
+            condition: succeeded()
 
           - script: python3 "$(System.DefaultWorkingDirectory)/scripts/trivy-gate.py" "$(System.DefaultWorkingDirectory)/trivy-report.json"
             displayName: Trivy gate
