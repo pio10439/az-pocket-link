@@ -87,26 +87,33 @@ stages:
 
           - script: docker save -o "$(System.DefaultWorkingDirectory)/trivy-image.tar" linkshort:$(Build.BuildId)
 
+          - script: |
+              mkdir -p "$(Pipeline.Workspace)/.trivy-cache"
+              sudo chown -R "$(id -u):$(id -g)" "$(Pipeline.Workspace)/.trivy-cache"
+            displayName: Prepare Trivy cache permissions
+
           - task: Cache@2
-            displayName: Cache trivy
             inputs:
-              key: 'trivy-db-v2 | "$(Agent.OS)" | $(Build.SourceBranchName)'
+              key: 'trivy-db | "$(Agent.OS)" | $(Build.SourceBranchName)'
               restoreKeys: |
-                trivy-db-v2 | "$(Agent.OS)"
+                trivy-db | "$(Agent.OS)"
               path: $(Pipeline.Workspace)/.trivy-cache
+            displayName: Cache trivy
 
           - script: |
-              mkdir -p $(Pipeline.Workspace)/.trivy-cache
               docker run --rm \
+              --user "$(id -u):$(id -g)" \
               -v "$(System.DefaultWorkingDirectory):/scan" \
-              -v "$(Pipeline.Workspace)/.trivy-cache:/root/.cache" \
+              -v "$(Pipeline.Workspace)/.trivy-cache:/trivy-cache" \
               aquasec/trivy:0.77.0@sha256:2549d88efbca87517ad102cbd43e741624b5ecd04cb86fa17798774f5a80844c \
+              --cache-dir /trivy-cache \
               image \
               --format json \
               --severity HIGH,CRITICAL \
               --ignore-unfixed \
               --output /scan/trivy-report.json \
               --input /scan/trivy-image.tar \
+            displayName: Trivy image scan
 
           - script: |
               docker run --rm \
