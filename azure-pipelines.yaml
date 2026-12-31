@@ -86,12 +86,14 @@ stages:
               --build-arg GIT_SHA=$(Build.SourceVersion) \
               -t linkshort:$(Build.BuildId) \
               --load .
+            displayName: Build Docker image
 
           - script: docker save -o "$(System.DefaultWorkingDirectory)/trivy-image.tar" linkshort:$(Build.BuildId)
+            displayName: Save Docker image
 
           - script: |
               mkdir -p "$(Pipeline.Workspace)/.trivy-cache"
-            displayName: Prepare Trivy cache permissions
+            displayName: Prepare Trivy cache
 
           - task: Cache@2
             inputs:
@@ -123,20 +125,28 @@ stages:
               convert \
               --format table \
               --severity HIGH,CRITICAL \
+              --exit-code 1 \
               /scan/trivy-report.json
-            displayName: Trivy report
+            displayName: Trivy report and security gate
             condition: succeeded()
-
-          - script: python3 "$(System.DefaultWorkingDirectory)/scripts/trivy-gate.py" "$(System.DefaultWorkingDirectory)/trivy-report.json"
-            displayName: Trivy gate
 
           - script: |
               rm -f "$(System.DefaultWorkingDirectory)/trivy-image.tar"
             displayName: Cleanup trivy-image.tar
             condition: always()
 
+          - script: |
+              if [ -s "$(System.DefaultWorkingDirectory)/trivy-report.json" ]; then
+                echo "##vso[task.setvariable variable=trivyReportExists]true"
+              else
+                echo "##vso[task.setvariable variable=trivyReportExists]false"
+              fi
+            displayName: Check Trivy report
+            condition: always()
+
           - task: PublishPipelineArtifact@1
-            condition: succeededOrFailed()
+            condition: and(succeededOrFailed(), eq(variables.trivyReportExists, 'true'))
             inputs:
               targetPath: "$(System.DefaultWorkingDirectory)/trivy-report.json"
               artifactName: "trivy-report"
+            displayName: Publish Trivy report
